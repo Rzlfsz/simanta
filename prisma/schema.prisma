@@ -1,0 +1,167 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  ADMIN
+  RW
+  WARGA
+}
+
+enum CameraSource {
+  LOCATION_ONLY
+  TEST_DEVICE
+  IP_CAMERA
+}
+
+enum CameraStatus {
+  UNKNOWN
+  ONLINE
+  OFFLINE
+}
+
+enum ReportStatus {
+  PENDING
+  VERIFIED
+  IN_PROGRESS
+  RESOLVED
+  REJECTED
+}
+
+model Kelurahan {
+  id        String   @id @default(cuid())
+  name      String
+  code      String?  @unique
+  boundary  Json?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  rws     Rw[]
+  cameras CctvDevice[]
+}
+
+model Rw {
+  id          String   @id @default(cuid())
+  number      String
+  name        String?
+  kelurahanId String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  kelurahan Kelurahan @relation(fields: [kelurahanId], references: [id], onDelete: Cascade)
+  users     User[]
+  cameras   CctvDevice[]
+  reports   CitizenReport[]
+
+  @@unique([kelurahanId, number])
+}
+
+model User {
+  id        String   @id @default(cuid())
+  name      String
+  email     String   @unique
+  role      UserRole @default(WARGA)
+  rwId      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  rw           Rw?             @relation(fields: [rwId], references: [id], onDelete: SetNull)
+  reports      CitizenReport[] @relation("ReportReporter")
+  sessions     Session[]
+  activityLogs ActivityLog[]
+}
+
+model CctvDevice {
+  id              String       @id @default(cuid())
+  name            String
+  description     String?
+  latitude        Float
+  longitude       Float
+  source          CameraSource @default(LOCATION_ONLY)
+  status          CameraStatus @default(UNKNOWN)
+  streamConfigRef String?
+  kelurahanId     String
+  rwId            String?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  kelurahan Kelurahan @relation(fields: [kelurahanId], references: [id], onDelete: Cascade)
+  rw        Rw?       @relation(fields: [rwId], references: [id], onDelete: SetNull)
+
+  @@index([kelurahanId])
+  @@index([rwId])
+}
+
+model CitizenReport {
+  id          String       @id @default(cuid())
+  title       String
+  category    String
+  description String
+  status      ReportStatus @default(PENDING)
+  latitude    Float?
+  longitude   Float?
+  photoUrl    String?
+  reporterId  String
+  rwId        String?
+  resolvedAt  DateTime?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  reporter User  @relation("ReportReporter", fields: [reporterId], references: [id], onDelete: Restrict)
+  rw       Rw?   @relation(fields: [rwId], references: [id], onDelete: SetNull)
+
+  @@index([reporterId])
+  @@index([rwId])
+  @@index([status])
+}
+
+model OtpVerification {
+  id         String    @id @default(cuid())
+  email      String
+  codeHash   String
+  expiresAt  DateTime
+  consumedAt DateTime?
+  attempts   Int       @default(0)
+  createdAt  DateTime  @default(now())
+
+  @@index([email])
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model ActivityLog {
+  id         String   @id @default(cuid())
+  action     String
+  entityType String?
+  entityId   String?
+  metadata   Json?
+  userId     String?
+  createdAt  DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([createdAt])
+}
+

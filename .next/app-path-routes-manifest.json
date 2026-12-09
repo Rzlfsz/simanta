@@ -1,0 +1,18 @@
+{
+  "/(admin)/page": "/",
+  "/(admin)/rw/page": "/rw",
+  "/(admin)/warga/page": "/warga",
+  "/_global-error/page": "/_global-error",
+  "/_not-found/page": "/_not-found",
+  "/akses-ditolak/page": "/akses-ditolak",
+  "/api/auth/logout/route": "/api/auth/logout",
+  "/api/auth/me/route": "/api/auth/me",
+  "/api/auth/request-otp/route": "/api/auth/request-otp",
+  "/api/auth/verify-otp/route": "/api/auth/verify-otp",
+  "/api/dashboard/route": "/api/dashboard",
+  "/api/rw/[id]/route": "/api/rw/[id]",
+  "/api/rw/route": "/api/rw",
+  "/api/warga/[id]/route": "/api/warga/[id]",
+  "/api/warga/route": "/api/warga",
+  "/login/page": "/login"
+}

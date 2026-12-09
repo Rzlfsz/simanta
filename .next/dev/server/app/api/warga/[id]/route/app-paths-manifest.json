@@ -1,0 +1,3 @@
+{
+  "/api/warga/[id]/route": "app/api/warga/[id]/route.js"
+}
