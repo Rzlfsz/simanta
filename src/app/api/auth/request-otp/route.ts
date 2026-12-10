@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { randomInt } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { hashOtp } from "@/lib/auth";
+import { getEmailProvider, sendOtpEmail } from "@/lib/email";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -9,15 +10,12 @@ export const dynamic = "force-dynamic";
 export async function POST(request: NextRequest) {
   const nodeEnvironment = process.env.NODE_ENV;
   const otpSecret = process.env.AUTH_OTP_SECRET;
-  const resendApiKey = process.env.RESEND_API_KEY;
-  const from = process.env.AUTH_EMAIL_FROM;
-  const developmentOtpMode = nodeEnvironment === "development";
-  const productionEmailConfigured = Boolean(resendApiKey && from);
+  const emailProvider = getEmailProvider();
 
   if (
     !otpSecret ||
     otpSecret.length < 32 ||
-    (nodeEnvironment === "production" && !productionEmailConfigured) ||
+    (nodeEnvironment === "production" && !emailProvider) ||
     (nodeEnvironment !== "development" && nodeEnvironment !== "production")
   ) {
     return NextResponse.json(
@@ -58,7 +56,8 @@ export async function POST(request: NextRequest) {
     await prisma.otpVerification.updateMany({ where: { email, consumedAt: null }, data: { consumedAt: now } });
     const otp = await prisma.otpVerification.create({ data: { email, codeHash: hashOtp(email, code), expiresAt } });
 
-    if (developmentOtpMode) {
+    // Development tanpa pengirim email: kode dicetak di terminal server
+    if (!emailProvider) {
       const maskedEmail = email.replace(/^(.).+(@.*)$/, "$1***$2");
       console.info(`[Development OTP] ${maskedEmail}: ${code} (berlaku sampai ${expiresAt.toISOString()})`);
       return NextResponse.json({
@@ -67,26 +66,14 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    let mailResponse: Response;
     try {
-      mailResponse = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${resendApiKey}`, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          from,
-          to: [email],
-          subject: "Kode masuk Command Center Sukamiskin",
-          text: `Kode masuk Anda: ${code}. Kode berlaku selama 5 menit. Jika Anda tidak meminta kode ini, abaikan email ini.`,
-        }),
-        signal: AbortSignal.timeout(10_000),
-      });
-    } catch {
+      await sendOtpEmail(email, code);
+    } catch (error) {
       await prisma.otpVerification.update({ where: { id: otp.id }, data: { consumedAt: new Date() } });
-      return NextResponse.json({ success: false, message: "Email kode masuk gagal dikirim. Coba lagi nanti." }, { status: 502 });
-    }
-    if (!mailResponse.ok) {
-      await prisma.otpVerification.update({ where: { id: otp.id }, data: { consumedAt: new Date() } });
-      console.error("Penyedia email menolak pengiriman OTP", mailResponse.status);
+      console.error(
+        `Email OTP gagal dikirim lewat ${emailProvider}:`,
+        error instanceof Error ? error.message : error
+      );
       return NextResponse.json({ success: false, message: "Email kode masuk gagal dikirim. Coba lagi nanti." }, { status: 502 });
     }
 

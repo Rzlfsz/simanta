@@ -2,6 +2,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Activity,
@@ -23,6 +24,8 @@ import {
   Users,
   X,
 } from "lucide-react";
+import PetaWilayahLazy from "@/components/peta/PetaWilayahLazy";
+import type { MapData } from "@/components/peta/types";
 
 // ==========================================
 // TIPE DATA API
@@ -112,6 +115,32 @@ export default function DashboardPage() {
 
   const [loading, setLoading] = useState(true);
   const [apiError, setApiError] = useState("");
+
+  const [mapData, setMapData] = useState<MapData | null>(null);
+  const [mapLoading, setMapLoading] = useState(true);
+
+  // ========================================
+  // AMBIL DATA PETA
+  // ========================================
+
+  useEffect(() => {
+    async function fetchMapData() {
+      try {
+        const response = await fetch("/api/peta", { cache: "no-store" });
+        const result: { success: boolean; data?: MapData } =
+          await response.json();
+        if (response.ok && result.success && result.data) {
+          setMapData(result.data);
+        }
+      } catch {
+        // Peta mini menampilkan status "tidak tersedia"
+      } finally {
+        setMapLoading(false);
+      }
+    }
+
+    fetchMapData();
+  }, []);
 
   // ========================================
   // AMBIL DATA DARI API
@@ -271,11 +300,17 @@ export default function DashboardPage() {
               const Icon = item.icon;
               const active = activeMenu === item.name;
 
-              if (item.name === "Data RW" || item.name === "Data Warga") {
+              const pageLinks: Record<string, string> = {
+                "Data RW": "/rw",
+                "Data Warga": "/warga",
+                "Peta Wilayah": "/peta",
+              };
+
+              if (pageLinks[item.name]) {
                 return (
                   <a
                     key={item.name}
-                    href={item.name === "Data RW" ? "/rw" : "/warga"}
+                    href={pageLinks[item.name]}
                     className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-medium transition ${
                       active
                         ? "bg-blue-600 text-white shadow-md shadow-blue-600/20"
@@ -489,38 +524,26 @@ export default function DashboardPage() {
                   </p>
                 </div>
 
-                <button className="flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-700">
+                <Link
+                  href="/peta"
+                  className="flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-700"
+                >
                   Lihat peta <ArrowUpRight size={15} />
-                </button>
+                </Link>
               </div>
 
-              <div className="relative mt-5 flex min-h-64 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
-                <div className="absolute inset-0 opacity-40">
-                  <div className="absolute left-1/4 top-0 h-full w-px bg-slate-300" />
-                  <div className="absolute left-1/2 top-0 h-full w-px bg-slate-300" />
-                  <div className="absolute left-3/4 top-0 h-full w-px bg-slate-300" />
-                  <div className="absolute left-0 top-1/3 h-px w-full bg-slate-300" />
-                  <div className="absolute left-0 top-2/3 h-px w-full bg-slate-300" />
-                </div>
-
-                <div className="relative z-10 max-w-xs px-5 text-center">
-                  <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-white text-blue-600 shadow-sm">
-                    <MapPinned size={28} />
+              <div className="mt-5 h-72">
+                {mapLoading ? (
+                  <div className="flex h-full items-center justify-center rounded-xl border border-slate-200 bg-slate-100 text-sm text-slate-500">
+                    Memuat peta...
                   </div>
-
-                  <p className="mt-4 font-semibold text-slate-700">
-                    Peta CCTV dan Wilayah
-                  </p>
-
-                  <p className="mt-2 text-xs leading-5 text-slate-500">
-                    Peta interaktif akan ditampilkan setelah integrasi
-                    Leaflet dan OpenStreetMap.
-                  </p>
-                </div>
-
-                <div className="absolute bottom-3 left-3 rounded-lg border border-slate-200 bg-white/90 px-3 py-2 text-[10px] text-slate-500">
-                  Peta belum terhubung
-                </div>
+                ) : mapData ? (
+                  <PetaWilayahLazy data={mapData} className="h-full" />
+                ) : (
+                  <div className="flex h-full items-center justify-center rounded-xl border border-slate-200 bg-slate-100 text-sm text-slate-500">
+                    Data peta tidak tersedia
+                  </div>
+                )}
               </div>
             </div>
 
@@ -557,8 +580,12 @@ export default function DashboardPage() {
                   },
                   {
                     label: "Peta CCTV",
-                    status: "Dalam persiapan",
-                    active: false,
+                    status: mapLoading
+                      ? "Memeriksa..."
+                      : mapData
+                        ? "Aktif"
+                        : "Tidak tersedia",
+                    active: !!mapData,
                   },
                   {
                     label: "Layanan OTP",
